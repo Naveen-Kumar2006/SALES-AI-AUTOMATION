@@ -3,20 +3,26 @@ from pydantic import BaseModel
 import joblib
 import pandas as pd
 from pathlib import Path
+
 from src.email_alert import send_lead_alert
 from src.whatsapp_msg import send_lead_via_whatsapp
 
+# Initialize FastAPI
 app = FastAPI(title="Sales Automation AI")
 
+# Project directory
 BASE_DIR = Path(__file__).resolve().parent
 
+# Model paths
 MODEL_PATH = BASE_DIR / "models" / "sales_lead_model.pkl"
 LABEL_ENCODER_PATH = BASE_DIR / "models" / "label_encoder.pkl"
 
+# Load trained model and label encoder
 model = joblib.load(MODEL_PATH)
 label_encoder = joblib.load(LABEL_ENCODER_PATH)
 
 
+# Input schema
 class LeadRequest(BaseModel):
     Industry: str
     Company_Size: int
@@ -24,6 +30,13 @@ class LeadRequest(BaseModel):
     Emails_Opened: int
     Demo: str
     Budget: float
+
+
+@app.get("/")
+def home():
+    return {
+        "message": "Sales Automation AI API is running"
+    }
 
 
 @app.post("/predict")
@@ -42,10 +55,17 @@ def predict_lead(lead: LeadRequest):
     ])
 
     # Predict lead category
-    prediction = model.predict(data)
-    result = label_encoder.inverse_transform(prediction)[0]
+    try:
+        prediction = model.predict(data)
+        result = label_encoder.inverse_transform(prediction)[0]
 
-    # Prepare lead details for notifications
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Prediction failed: {str(e)}"
+        )
+
+    # Prepare lead details
     lead_details = {
         "Industry": lead.Industry,
         "Company Size": lead.Company_Size,
@@ -55,19 +75,30 @@ def predict_lead(lead: LeadRequest):
         "Budget": lead.Budget
     }
 
-    # Send alerts
+    # Email notification
+    email_status = "Not sent"
+
     try:
         email_status = send_lead_alert(lead_details, result)
-        whatsapp = send_lead_via_whatsapp(lead_details, result)
 
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Prediction succeeded, but alert sending failed: {str(e)}"
+        email_status = f"Failed: {str(e)}"
+
+    # WhatsApp notification
+    whatsapp_status = "Not sent"
+
+    try:
+        whatsapp_status = send_lead_via_whatsapp(
+            lead_details,
+            result
         )
 
-    # Return prediction and email status
+    except Exception as e:
+        whatsapp_status = f"Failed: {str(e)}"
+
+    # API response
     return {
         "prediction": result,
-        "email_status": email_status
+        "email_status": email_status,
+        "whatsapp_status": whatsapp_status
     }
