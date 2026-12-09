@@ -5,7 +5,6 @@ import pandas as pd
 from pathlib import Path
 
 from src.email_alert import send_lead_alert
-from src.whatsapp_msg import send_lead_via_whatsapp
 
 # Initialize FastAPI
 app = FastAPI(title="Sales Automation AI")
@@ -84,21 +83,8 @@ def predict_lead(lead: LeadRequest):
     except Exception as e:
         email_status = f"Failed: {str(e)}"
 
-    # WhatsApp notification
-    whatsapp_status = "Not sent"
-
-    try:
-        whatsapp_status = send_lead_via_whatsapp(
-            lead_details,
-            result
-        )
-
-    except Exception as e:
-        whatsapp_status = f"Failed: {str(e)}"
-
     # API response
     return {
         "prediction": result,
-        "email_status": email_status,
-        "whatsapp_status": whatsapp_status
+        "email_status": email_status
     }
